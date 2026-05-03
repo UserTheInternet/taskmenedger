@@ -73,6 +73,21 @@ async function writeText(dirHandle, path, content) {
   await writable.close();
 }
 
+async function deleteFile(dirHandle, path) {
+  const parts = path.split('/').filter(Boolean);
+  let current = dirHandle;
+  for (let i = 0; i < parts.length - 1; i += 1) {
+    try {
+      current = await current.getDirectoryHandle(parts[i], { create: false });
+    } catch {
+      return;
+    }
+  }
+  try {
+    await current.removeEntry(parts[parts.length - 1]);
+  } catch { /* ignore */ }
+}
+
 async function listFiles(dirHandle, path) {
   const parts = path.split('/').filter(Boolean);
   let dir = dirHandle;
@@ -129,5 +144,6 @@ export const vaultFs = {
   ensureVaultStructure,
   readText,
   writeText,
-  listFiles
+  listFiles,
+  deleteFile
 };

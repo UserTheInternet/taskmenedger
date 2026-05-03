@@ -1,4 +1,4 @@
-import { getIsoWeekKey, toIsoDate, getWeekDates, getMonthDates, fromIsoDate } from '../utils/date.js';
+import { getIsoWeekKey, toIsoDate, getWeekDates, fromIsoDate } from '../utils/date.js';
 import { generateTaskId, parseWeekMarkdown, parseSomedayMarkdown, serializeSomedayMarkdown, serializeWeekMarkdown } from '../utils/md.js';
 import { vaultFs } from './vaultFs.js';
 
@@ -51,17 +51,10 @@ export async function loadVaultIndex(rootHandle) {
 async function ensureWeekMap(index, rootHandle, weekKey) {
   if (!index.weekMaps[weekKey]) {
     index.weekMaps[weekKey] = {};
-    const weekDates = getWeekDates(`${weekKey.slice(0, 4)}-01-01`);
-    weekDates.forEach((d) => {
-      index.weekMaps[weekKey][toIsoDate(d)] = [];
-    });
-    index.weekFiles[weekKey] = `weeks/${weekKey}.md`;
   }
-
   if (!index.weekFiles[weekKey]) {
     index.weekFiles[weekKey] = `weeks/${weekKey}.md`;
   }
-
   await saveWeek(index, rootHandle, weekKey);
 }
 
@@ -85,17 +78,48 @@ export async function ensureEmployee(index, rootHandle, employeeName) {
   return name;
 }
 
+export async function removeEmployee(index, rootHandle, employeeName) {
+  const name = (employeeName || '').trim();
+  if (!name) return;
+
+  for (const weekKey of Object.keys(index.weekMaps)) {
+    let touched = false;
+    for (const date of Object.keys(index.weekMaps[weekKey])) {
+      index.weekMaps[weekKey][date].forEach((t) => {
+        if (t.assignee === name) {
+          t.assignee = '';
+          touched = true;
+        }
+      });
+    }
+    if (touched) await saveWeek(index, rootHandle, weekKey);
+  }
+
+  let somedayTouched = false;
+  index.someday.forEach((t) => {
+    if (t.assignee === name) { t.assignee = ''; somedayTouched = true; }
+  });
+  if (somedayTouched) await saveSomeday(index, rootHandle);
+
+  try {
+    await vaultFs.deleteFile(rootHandle, `people/${name}.md`);
+  } catch { /* ignore */ }
+
+  index.employees = index.employees.filter((e) => e !== name);
+}
+
 export async function addTask(index, rootHandle, { title, dueDate, assignee = '', someday = false }) {
   const task = {
     id: generateTaskId(),
-    title: title.trim(),
+    title: (title || '').trim(),
     done: false,
-    assignee: assignee.trim(),
+    assignee: (assignee || '').trim(),
     dueDate: someday ? '' : dueDate,
     weekKey: someday ? '' : getIsoWeekKey(dueDate),
     someday
   };
 
+  if (!task.title) return null;
   if (task.assignee) await ensureEmployee(index, rootHandle, task.assignee);
 
   if (someday) {
@@ -105,110 +129,117 @@ export async function addTask(index, rootHandle, { title, dueDate, assignee = ''
   }
 
   await ensureWeekMap(index, rootHandle, task.weekKey);
-  if (!index.weekMaps[task.weekKey][dueDate]) index.weekMaps[task.weekKey][dueDate] = [];
-  index.weekMaps[task.weekKey][dueDate].push(task);
+  if (!index.weekMaps[task.weekKey][task.dueDate]) index.weekMaps[task.weekKey][task.dueDate] = [];
+  index.weekMaps[task.weekKey][task.dueDate].push(task);
   await saveWeek(index, rootHandle, task.weekKey);
   return task;
 }
 
-function removeTaskFromWeekMap(index, task) {
-  const map = index.weekMaps[task.weekKey];
-  if (!map || !map[task.dueDate]) return;
-  map[task.dueDate] = map[task.dueDate].filter((t) => t.id !== task.id);
-}
+function findTaskLocation(index, taskId) {
+  const sIdx = index.someday.findIndex((t) => t.id === taskId);
+  if (sIdx >= 0) return { in: 'someday', task: index.someday[sIdx], sIdx };
 
-export async function toggleTask(index, rootHandle, taskId) {
-  const inSomeday = index.someday.find((t) => t.id === taskId);
-  if (inSomeday) {
-    inSomeday.done = !inSomeday.done;
-    await saveSomeday(index, rootHandle);
-    return;
-  }
-
-  for (const weekKey of Object.keys(index.weekMaps)) {
-    for (const date of Object.keys(index.weekMaps[weekKey])) {
-      const task = index.weekMaps[weekKey][date].find((t) => t.id === taskId);
-      if (task) {
-        task.done = !task.done;
-        await saveWeek(index, rootHandle, weekKey);
-        return;
-      }
-    }
-  }
-}
-
-export async function moveTaskToDate(index, rootHandle, taskId, targetDate) {
-  const srcSomedayIdx = index.someday.findIndex((t) => t.id === taskId);
-  let task = null;
-
-  if (srcSomedayIdx >= 0) {
-    task = index.someday.splice(srcSomedayIdx, 1)[0];
-    await saveSomeday(index, rootHandle);
-  } else {
-    for (const weekKey of Object.keys(index.weekMaps)) {
-      for (const date of Object.keys(index.weekMaps[weekKey])) {
-        const idx = index.weekMaps[weekKey][date].findIndex((t) => t.id === taskId);
-        if (idx >= 0) {
-          task = index.weekMaps[weekKey][date].splice(idx, 1)[0];
-          await saveWeek(index, rootHandle, weekKey);
-          break;
-        }
-      }
-      if (task) break;
-    }
-  }
-
-  if (!task) return;
-
-  task.someday = false;
-  task.dueDate = targetDate;
-  task.weekKey = getIsoWeekKey(targetDate);
-  await ensureWeekMap(index, rootHandle, task.weekKey);
-  if (!index.weekMaps[task.weekKey][task.dueDate]) index.weekMaps[task.weekKey][task.dueDate] = [];
-  index.weekMaps[task.weekKey][task.dueDate].push(task);
-  await saveWeek(index, rootHandle, task.weekKey);
-}
-
-export async function moveTaskToSomeday(index, rootHandle, taskId) {
-  let task = null;
   for (const weekKey of Object.keys(index.weekMaps)) {
     for (const date of Object.keys(index.weekMaps[weekKey])) {
       const idx = index.weekMaps[weekKey][date].findIndex((t) => t.id === taskId);
       if (idx >= 0) {
-        task = index.weekMaps[weekKey][date].splice(idx, 1)[0];
-        await saveWeek(index, rootHandle, weekKey);
-        break;
+        return { in: 'week', task: index.weekMaps[weekKey][date][idx], weekKey, date, idx };
       }
     }
-    if (task) break;
   }
-  if (!task) return;
-  task.someday = true;
-  task.weekKey = '';
-  task.dueDate = '';
-  index.someday.push(task);
-  await saveSomeday(index, rootHandle);
+  return null;
+}
+
+export async function toggleTask(index, rootHandle, taskId) {
+  const loc = findTaskLocation(index, taskId);
+  if (!loc) return;
+  loc.task.done = !loc.task.done;
+  if (loc.in === 'someday') return saveSomeday(index, rootHandle);
+  return saveWeek(index, rootHandle, loc.weekKey);
+}
+
+export async function updateTaskTitle(index, rootHandle, taskId, title) {
+  const loc = findTaskLocation(index, taskId);
+  if (!loc) return;
+  const trimmed = (title || '').trim();
+  if (!trimmed) return;
+  loc.task.title = trimmed;
+  if (loc.in === 'someday') return saveSomeday(index, rootHandle);
+  return saveWeek(index, rootHandle, loc.weekKey);
+}
+
+export async function updateTask(index, rootHandle, taskId, patch) {
+  const loc = findTaskLocation(index, taskId);
+  if (!loc) return;
+  const task = loc.task;
+
+  if ('title' in patch) {
+    const t = (patch.title || '').trim();
+    if (t) task.title = t;
+  }
+  if ('assignee' in patch) {
+    const a = (patch.assignee || '').trim();
+    task.assignee = a;
+    if (a) await ensureEmployee(index, rootHandle, a);
+  }
+
+  const wantSomeday = !!patch.someday;
+  const newDate = patch.dueDate;
+
+  if (wantSomeday && loc.in === 'week') {
+    index.weekMaps[loc.weekKey][loc.date].splice(loc.idx, 1);
+    await saveWeek(index, rootHandle, loc.weekKey);
+    task.someday = true;
+    task.dueDate = '';
+    task.weekKey = '';
+    index.someday.push(task);
+    await saveSomeday(index, rootHandle);
+    return;
+  }
+
+  if (!wantSomeday && newDate && (loc.in === 'someday' || newDate !== loc.date)) {
+    if (loc.in === 'someday') {
+      index.someday.splice(loc.sIdx, 1);
+      await saveSomeday(index, rootHandle);
+    } else {
+      index.weekMaps[loc.weekKey][loc.date].splice(loc.idx, 1);
+      await saveWeek(index, rootHandle, loc.weekKey);
+    }
+    task.someday = false;
+    task.dueDate = newDate;
+    task.weekKey = getIsoWeekKey(newDate);
+    await ensureWeekMap(index, rootHandle, task.weekKey);
+    if (!index.weekMaps[task.weekKey][newDate]) index.weekMaps[task.weekKey][newDate] = [];
+    index.weekMaps[task.weekKey][newDate].push(task);
+    await saveWeek(index, rootHandle, task.weekKey);
+    return;
+  }
+
+  if (loc.in === 'someday') return saveSomeday(index, rootHandle);
+  return saveWeek(index, rootHandle, loc.weekKey);
+}
+
+export async function deleteTask(index, rootHandle, taskId) {
+  const loc = findTaskLocation(index, taskId);
+  if (!loc) return;
+  if (loc.in === 'someday') {
+    index.someday.splice(loc.sIdx, 1);
+    return saveSomeday(index, rootHandle);
+  }
+  index.weekMaps[loc.weekKey][loc.date].splice(loc.idx, 1);
+  return saveWeek(index, rootHandle, loc.weekKey);
+}
+
+export async function moveTaskToDate(index, rootHandle, taskId, targetDate) {
+  return updateTask(index, rootHandle, taskId, { dueDate: targetDate, someday: false });
+}
+
+export async function moveTaskToSomeday(index, rootHandle, taskId) {
+  return updateTask(index, rootHandle, taskId, { someday: true });
 }
 
 export async function moveTaskAssignee(index, rootHandle, taskId, assignee) {
-  await ensureEmployee(index, rootHandle, assignee);
-
-  for (const weekKey of Object.keys(index.weekMaps)) {
-    for (const date of Object.keys(index.weekMaps[weekKey])) {
-      const task = index.weekMaps[weekKey][date].find((t) => t.id === taskId);
-      if (task) {
-        task.assignee = assignee;
-        await saveWeek(index, rootHandle, weekKey);
-        return;
-      }
-    }
-  }
-
-  const s = index.someday.find((t) => t.id === taskId);
-  if (s) {
-    s.assignee = assignee;
-    await saveSomeday(index, rootHandle);
-  }
+  return updateTask(index, rootHandle, taskId, { assignee });
 }
 
 export function getTasksForPeriod(index, mode, selectedDate) {
@@ -219,9 +250,7 @@ export function getTasksForPeriod(index, mode, selectedDate) {
   });
 
   const selected = fromIsoDate(selectedDate);
-  if (mode === 'day') {
-    return all.filter((t) => t.dueDate === selectedDate);
-  }
+  if (mode === 'day') return all.filter((t) => t.dueDate === selectedDate);
   if (mode === 'week') {
     const keys = getWeekDates(selectedDate).map((d) => toIsoDate(d));
     return all.filter((t) => keys.includes(t.dueDate));

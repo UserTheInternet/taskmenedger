@@ -10,66 +10,177 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="stylesheet" href="css/styles.css" />
-  <title>Taskmenedger Vault Planner</title>
+  <title>Taskmenedger · Планировщик</title>
 </head>
-<body>
-  <div class="app">
-    <header class="topbar">
-      <h1>Планировщик</h1>
-      <div class="tabs" id="tabs">
-        <button class="tab active" data-tab="my" type="button">Мои задачи</button>
-        <button class="tab" data-tab="team" type="button">Задачи сотрудников</button>
-      </div>
-      <div class="controls">
-        <div class="segment" id="modeSwitch">
-          <button class="mode-btn active" data-mode="day" type="button">День</button>
-          <button class="mode-btn" data-mode="week" type="button">Неделя</button>
-          <button class="mode-btn" data-mode="month" type="button">Месяц</button>
+<body data-theme="light">
+  <div class="app-shell">
+
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M4 4h16v3H4zm0 6.5h16v3H4zm0 6.5h10v3H4z"/></svg>
         </div>
-        <button id="prevBtn" class="btn" type="button">←</button>
-        <input id="datePicker" class="date-input" type="date" />
-        <button id="nextBtn" class="btn" type="button">→</button>
-        <span id="rangeLabel" class="range-label"></span>
-        <button id="addEmployeeBtn" class="btn hidden" type="button">+ Сотрудник</button>
-        <button id="themeBtn" class="btn" type="button">Тёмная тема</button>
+        <div class="brand-text">
+          <div class="brand-title">Taskmenedger</div>
+          <div class="brand-sub">Vault planner</div>
+        </div>
+        <button id="sidebarToggleBtn" class="icon-btn sidebar-collapse" type="button" title="Свернуть">‹</button>
       </div>
-      <div class="controls second-row">
-        <button id="pickVaultBtn" class="btn" type="button">Выбрать Vault</button>
-        <button id="importLegacyBtn" class="btn" type="button">Импортировать из старого localStorage</button>
-        <button id="installBtn" class="btn hidden" type="button">Установить как приложение</button>
+
+      <nav class="sidebar-nav" id="sidebarNav">
+        <button class="nav-item active" data-tab="my" type="button">
+          <span class="nav-icon">📅</span><span class="nav-label">Мои задачи</span>
+        </button>
+        <button class="nav-item" data-tab="team" type="button">
+          <span class="nav-icon">👥</span><span class="nav-label">Команда</span>
+        </button>
+        <button class="nav-item" data-tab="someday" type="button">
+          <span class="nav-icon">💡</span><span class="nav-label">Когда-нибудь</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-section">
+        <div class="sidebar-heading">Сотрудники</div>
+        <ul class="employee-list" id="employeeList"></ul>
+        <button id="addEmployeeBtn" class="ghost-btn" type="button">+ Добавить сотрудника</button>
       </div>
-      <p id="statusText" class="status">Vault не выбран. Нажмите «Выбрать Vault».</p>
-    </header>
 
-    <input id="quickAddInput" class="quick-add" type="text" placeholder="Быстрое добавление" />
+      <div class="sidebar-section">
+        <div class="sidebar-heading">Vault</div>
+        <button id="pickVaultBtn" class="ghost-btn primary" type="button">Выбрать Vault</button>
+        <button id="importLegacyBtn" class="ghost-btn" type="button">Импорт из старого localStorage</button>
+        <button id="installBtn" class="ghost-btn hidden" type="button">Установить как приложение</button>
+        <p id="statusText" class="status">Vault не выбран. Нажмите «Выбрать Vault».</p>
+      </div>
 
-    <main id="board" class="board"></main>
+      <div class="sidebar-footer">
+        <button id="themeBtn" class="icon-btn" type="button" title="Тема">🌙</button>
+        <button id="pomodoroOpenBtn" class="icon-btn" type="button" title="Помодоро">🍅</button>
+      </div>
+    </aside>
 
-    <section id="somedayZone" class="someday" data-drop-zone="someday">
-      <h2>Someday</h2>
-      <div id="somedayList" class="task-list"></div>
-      <input id="somedayInput" class="inline-input" type="text" placeholder="+ Новая задача в Someday" />
-    </section>
+    <main class="workspace">
+      <header class="workspace-header">
+        <button id="sidebarOpenBtn" class="icon-btn sidebar-open" type="button" title="Меню">☰</button>
+
+        <div class="header-titles">
+          <h1 id="viewTitle" class="view-title">Мои задачи</h1>
+          <span id="rangeLabel" class="range-label"></span>
+        </div>
+
+        <div class="header-controls">
+          <div class="segment" id="modeSwitch">
+            <button class="mode-btn" data-mode="day" type="button">День</button>
+            <button class="mode-btn active" data-mode="week" type="button">Неделя</button>
+            <button class="mode-btn" data-mode="month" type="button">Месяц</button>
+          </div>
+
+          <div class="date-nav">
+            <button id="prevBtn" class="icon-btn" type="button" title="Назад">‹</button>
+            <button id="todayBtn" class="ghost-btn small" type="button">Сегодня</button>
+            <input id="datePicker" class="date-input" type="date" />
+            <button id="nextBtn" class="icon-btn" type="button" title="Вперёд">›</button>
+          </div>
+
+          <div class="search-wrap">
+            <span class="search-icon" aria-hidden="true">🔎</span>
+            <input id="searchInput" class="search-input" type="search" placeholder="Поиск задач" />
+          </div>
+        </div>
+      </header>
+
+      <div class="quick-add-wrap">
+        <span class="quick-add-icon" aria-hidden="true">+</span>
+        <input id="quickAddInput" class="quick-add" type="text" placeholder="Быстрое добавление задачи (Enter)" />
+      </div>
+
+      <section id="board" class="board"></section>
+
+      <section id="somedayZone" class="someday-zone" data-drop-zone="someday">
+        <header class="someday-header">
+          <h2>💡 Когда-нибудь</h2>
+          <span class="someday-count" id="somedayCount">0</span>
+        </header>
+        <div id="somedayList" class="someday-list"></div>
+        <div class="inline-input-wrap">
+          <span class="inline-input-icon" aria-hidden="true">+</span>
+          <input id="somedayInput" class="inline-input" type="text" placeholder="Новая идея в Someday" />
+        </div>
+      </section>
+    </main>
+
+    <aside class="pomodoro-panel" id="pomodoroPanel">
+      <header class="pomodoro-header">
+        <span id="pomodoroModeLabel" class="pomodoro-mode">Фокус</span>
+        <div class="pomodoro-actions">
+          <button id="pomodoroSoundBtn" class="icon-btn" type="button" title="Звук">🔔</button>
+          <button id="pomodoroSettingsBtn" class="icon-btn" type="button" title="Настройки">⚙</button>
+          <button id="pomodoroCloseBtn" class="icon-btn" type="button" title="Свернуть">×</button>
+        </div>
+      </header>
+
+      <div class="pomodoro-ring">
+        <svg viewBox="0 0 120 120" class="ring-svg">
+          <circle cx="60" cy="60" r="54" class="ring-bg"></circle>
+          <circle cx="60" cy="60" r="54" class="ring-fg" id="pomodoroRing"></circle>
+        </svg>
+        <div class="ring-center">
+          <p id="pomodoroTime" class="pomodoro-time">25:00</p>
+          <p id="pomodoroCycles" class="pomodoro-cycles">Цикл 0 / 4</p>
+        </div>
+      </div>
+
+      <div class="pomodoro-controls">
+        <button id="pomodoroToggleBtn" class="primary-btn" type="button">Старт</button>
+        <button id="pomodoroResetBtn" class="ghost-btn" type="button">Сброс</button>
+      </div>
+
+      <div id="pomodoroSettings" class="pomodoro-settings hidden">
+        <label>Фокус (мин) <input id="focusInput" type="number" min="1" max="180" /></label>
+        <label>Короткий перерыв <input id="shortInput" type="number" min="1" max="60" /></label>
+        <label>Длинный перерыв <input id="longInput" type="number" min="1" max="120" /></label>
+        <label>Циклов до длинного <input id="cyclesInput" type="number" min="1" max="12" /></label>
+        <button id="savePomodoroBtn" class="primary-btn full" type="button">Сохранить</button>
+      </div>
+    </aside>
   </div>
 
-  <aside class="pomodoro">
-    <div class="pomodoro-header">
-      <span id="pomodoroModeLabel">Фокус</span>
-      <div>
-        <button id="pomodoroSoundBtn" class="icon-btn" type="button" title="Звук">🔔</button>
-        <button id="pomodoroSettingsBtn" class="icon-btn" type="button" title="Настройки">⚙</button>
+  <div id="toastHost" class="toast-host" aria-live="polite"></div>
+
+  <div id="modalHost" class="modal-host hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <header class="modal-head">
+        <h3 id="modalTitle">Редактировать</h3>
+        <button id="modalClose" class="icon-btn" type="button">×</button>
+      </header>
+      <div class="modal-body">
+        <label class="field">
+          <span>Название</span>
+          <input id="modalTitleInput" type="text" />
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span>Дата</span>
+            <input id="modalDateInput" type="date" />
+          </label>
+          <label class="field">
+            <span>Сотрудник</span>
+            <input id="modalAssigneeInput" type="text" placeholder="(никто)" list="modalAssigneeList" />
+            <datalist id="modalAssigneeList"></datalist>
+          </label>
+        </div>
+        <label class="check">
+          <input id="modalSomedayInput" type="checkbox" /> Когда-нибудь (без даты)
+        </label>
       </div>
+      <footer class="modal-foot">
+        <button id="modalDelete" class="ghost-btn danger" type="button">Удалить</button>
+        <div class="spacer"></div>
+        <button id="modalCancel" class="ghost-btn" type="button">Отмена</button>
+        <button id="modalSave" class="primary-btn" type="button">Сохранить</button>
+      </footer>
     </div>
-    <p id="pomodoroTime" class="pomodoro-time">25:00</p>
-    <button id="pomodoroToggleBtn" class="btn full" type="button">Старт</button>
-    <div id="pomodoroSettings" class="pomodoro-settings hidden">
-      <label>Фокус (мин) <input id="focusInput" type="number" min="1" max="180" /></label>
-      <label>Короткий перерыв <input id="shortInput" type="number" min="1" max="60" /></label>
-      <label>Длинный перерыв <input id="longInput" type="number" min="1" max="120" /></label>
-      <label>Циклов до длинного <input id="cyclesInput" type="number" min="1" max="12" /></label>
-      <button id="savePomodoroBtn" class="btn full" type="button">Сохранить</button>
-    </div>
-  </aside>
+  </div>
 
   <script type="module" src="js/app.js"></script>
 </body>

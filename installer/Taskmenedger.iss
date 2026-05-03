@@ -1,5 +1,5 @@
 #define AppName "Taskmenedger"
-#define AppVersion "0.1.0"
+#define AppVersion "0.2.0"
 #define AppPublisher "Taskmenedger"
 #define AppExeName "Taskmenedger.exe"
 
@@ -17,14 +17,23 @@ SolidCompression=yes
 WizardStyle=modern
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\{#AppExeName}
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
 
 [Languages]
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Files]
-
+; Launcher executable produced by PyInstaller
 Source: "{#SourcePath}..\dist\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 
+; PWA bundle shipped next to the launcher
+Source: "{#SourcePath}..\index.html";          DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourcePath}..\manifest.webmanifest"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourcePath}..\sw.js";               DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourcePath}..\icon.svg";            DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourcePath}..\css\*";               DestDir: "{app}\css"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourcePath}..\js\*";                DestDir: "{app}\js";  Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"

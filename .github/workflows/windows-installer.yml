@@ -20,27 +20,51 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
+        shell: pwsh
         run: |
           python -m venv .venv
           . .\.venv\Scripts\Activate.ps1
-          pip install -r requirements.txt
-          pip install pyinstaller
+          python -m pip install --upgrade pip
+          pip install pywebview==5.1 pyinstaller
 
-      - name: Build exe
+      - name: Verify web bundle
+        shell: pwsh
         run: |
           . .\.venv\Scripts\Activate.ps1
-          pyinstaller --noconfirm --onefile --windowed --name Taskmenedger app/main.py
+          python scripts\verify_web_bundle.py
+
+      - name: Build launcher exe
+        shell: pwsh
+        run: |
+          . .\.venv\Scripts\Activate.ps1
+          pyinstaller --noconfirm --onefile --windowed `
+            --name Taskmenedger `
+            app/launcher.py
 
       - name: Install Inno Setup
-        run: choco install innosetup -y
+        run: choco install innosetup -y --no-progress
 
       - name: Build installer
-        run: iscc installer\Taskmenedger.iss
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\iscc.exe" installer\Taskmenedger.iss
 
-      - name: Upload artifacts
+      - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: Taskmenedger-Windows
-          path: |
-            dist/Taskmenedger.exe
+          name: Taskmenedger-Setup
+          path: installer/Output/Taskmenedger-Setup.exe
+
+      - name: Upload raw exe (debug)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Taskmenedger-exe
+          path: dist/Taskmenedger.exe
+
+      - name: Attach installer to release (only on tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
             installer/Output/Taskmenedger-Setup.exe
+            dist/Taskmenedger.exe
